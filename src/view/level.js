@@ -1,0 +1,50 @@
+/** 迷路そのもの。壁・床・天井・大桶・棚・灯りを、8マス四方ごとに1つの形にまとめる。明かりは頂点に焼きこむ。 */
+import * as THREE from 'three';
+import { at, BARRELS, BELL, BLOCKS, BOARD, CELLS, clear, DIRS, EXITS, free, H, id, LAMPS, random, SHRINES, T, tileOf, W, wx, wz, zone } from '../core/map.js';
+import { CELL, Geo } from './geo.js';
+/** 部屋ごとの 天井の高さ・床・壁・天井の絵 */
+export const LOOK = { '.': [2.72, CELL.earth, CELL.plaster, CELL.ceil], n: [2.72, CELL.earth, CELL.boards, CELL.ceil], h: [0.92, CELL.earth, CELL.rock, CELL.rock], O: [5.6, CELL.planks, CELL.boards, CELL.ceil], V: [4.2, CELL.flag, CELL.plaster, CELL.ceil], K: [2.72, CELL.planks, CELL.cedar, CELL.cedar], T: [3.3, CELL.earth, CELL.boards, CELL.ceil], S: [2.72, CELL.mat, CELL.plaster, CELL.boards], W: [2.72, CELL.flag, CELL.rock, CELL.rock] };
+const HUE = [[1.0, 0.52, 0.20], [0.36, 0.55, 0.95], [0.50, 0.85, 0.42]];
+const LIGHTS = [...LAMPS.map((l) => ({ x: l.x, y: l.tile === id(20, 14) || l.tile === id(20, 18) ? 3.6 : 2.2, z: l.z, c: HUE[l.c], p: l.p * (l.c ? 0.55 : 0.8), t: l.tile })), ...SHRINES.map((s) => ({ x: s.x - DIRS[s.dir][0] * 0.25, y: 1.25, z: s.z - DIRS[s.dir][1] * 0.25, c: [1, 0.72, 0.42], p: 0.34, t: s.tile }))];
+/** その点に届く、置き明かりの色。壁にさえぎられる。 */
+export function glowAt(x, y, z, nx = 0, ny = 0, nz = 0) {
+  let r = 0, g = 0, b = 0; for (const l of LIGHTS) { const dx = l.x - x, dy = l.y - y, dz = l.z - z, d2 = dx * dx + dy * dy + dz * dz; if (d2 > 110) continue; const d = Math.sqrt(d2) || 1e-3, w = nx || ny || nz ? (dx * nx + dy * ny + dz * nz) / d : 0.6; if (w <= -0.35) continue; if (!clear(l.x, l.z, x + nx * 0.12 + (dx / d) * 0.05, z + nz * 0.12 + (dz / d) * 0.05)) continue; const f = (l.p * Math.max(0, w * 0.75 + 0.25) * Math.max(0, 1 - d2 / 110)) / (0.35 + d2 * 0.32); r += l.c[0] * f; g += l.c[1] * f; b += l.c[2] * f; }
+  const k = 1 / (1 + Math.max(r, g, b) * 1.1); return [r * k, g * k, b * k];
+}
+export function buildLevel(mat) {
+  const group = new THREE.Group(), CH = 8, rnd = random(77), tall = (x, y) => LOOK[zone(x, y)] ?? LOOK['.'];
+  for (let cy = 0; cy < H; cy += CH) for (let cx = 0; cx < W; cx += CH) {
+    const g = new Geo(glowAt); for (let y = cy; y < Math.min(H, cy + CH); y++) for (let x = cx; x < Math.min(W, cx + CH); x++) {
+      const c = at(x, y); if (c === '#') continue; const L = tall(x, y), X = wx(x), Z = wz(y), h = T / 2, k = 0.82 + rnd() * 0.3; g.tint = [k, k * (0.96 + rnd() * 0.06), k * 0.97]; const deg = c === '.' ? 2 : 3;
+      if (c === 'W' && ((x * 5 + y * 3) % 4 === 0)) g.tint = [0.55, 0.62, 0.62]; g.quad([X - h, 0, Z + h], [T, 0, 0], [0, 0, -T], L[1], deg, deg); g.quad([X - h, L[0], Z - h], [T, 0, 0], [0, 0, T], L[3], 2, 2);
+      for (const [i, [a, b]] of DIRS.entries()) {
+        const n = at(x + a, y + b), nh = n === '#' ? 0 : (tall(x + a, y + b)[0]), door = EXITS.find((e) => e.x === x + a && e.y === y + b); if (door) continue; const r = [b * T, 0, -a * T].map((v) => -v), o = (yy) => [X + a * h - r[0] / 2, yy, Z + b * h - r[2] / 2], q = 0.80 + rnd() * 0.35; g.tint = [q, q * 0.98, q * 0.95];
+        if (n === '#') { let w = L[2]; if (w === CELL.plaster && rnd() < 0.24) w = CELL.lath; if (c === '.' && (x * 31 + y * 17 + i) % 11 === 0) w = CELL.boards; if (c === 'h') { g.quad(o(0), r, [0, L[0], 0], CELL.rock, 2, 1, [0, 0, 1, 0.38]); continue; } g.quad(o(0), r, [0, Math.min(L[0], 2.72), 0], w, 3, 3); if (L[0] > 2.8) g.quad(o(2.72), r, [0, L[0] - 2.72, 0], CELL.boards, 2, 2, [0, 0, 1, Math.min(1, (L[0] - 2.72) / 2.4)]); }
+        else if (nh < L[0]) { const lo = nh; g.quad(o(lo), r, [0, L[0] - lo, 0], n === 'h' ? CELL.rock : CELL.boards, 2, 2, [0, n === 'h' ? 0.35 : 0, 1, Math.min(1, (L[0] - lo) / 2.4)]); }
+      }
+    }
+    props(g, cx, cy, CH, rnd); if (g.empty) continue; const m = new THREE.Mesh(g.build(), mat); m.receiveShadow = true; m.matrixAutoUpdate = false; group.add(m);
+  }
+  return group;
+}
+/** 動かない道具。 */
+function props(g, cx, cy, CH, rnd) {
+  const inn = (x, y) => x >= cx && x < cx + CH && y >= cy && y < cy + CH, tin = (a = 0.8, b = 0.35) => { const k = a + rnd() * b; g.tint = [k, k * 0.97, k * 0.94]; };
+  for (const b of BLOCKS) if (inn(b.x, b.y)) {
+    const X = wx(b.x), Z = wz(b.y);
+    if (b.c === 'V') { tin(); g.lathe([X, 0, Z], [[1.0, 0.18], [1.10, 0.5], [1.15, 1.6], [1.12, 2.75]], CELL.stave, 24, 4); g.disc([X, 2.62, Z], 1.10, CELL.grain, 20); for (const a of [0.7, 2.3, 3.9, 5.5]) g.box([X + Math.sin(a) * 0.8, 0.10, Z + Math.cos(a) * 0.8], [0.32, 0.2, 0.32], CELL.grain, a); if ((b.x + b.y) % 3 === 0) { const n = 9; for (let k = 0; k < n; k++) g.box([X + 1.18 + (n - k) * 0.035, 0.3 + k * 0.32, Z], [0.05, 0.05, 0.5], CELL.grain); for (const s of [-0.25, 0.25]) { const l = 3.0; g.quad([X + 1.52, 0, Z + s + 0.03], [0, 0, -0.06], [-0.34, l, 0], CELL.grain); g.quad([X + 1.46, 0, Z + s - 0.03], [0, 0, 0.06], [-0.34, l, 0], CELL.grain); } } }
+    else if (b.c === 'T') { for (const [dx, dz, y] of [[-0.55, -0.55, 0], [0.55, -0.55, 0], [-0.55, 0.55, 0], [0.55, 0.55, 0], [-0.55, -0.55, 0.98], [0.55, 0.5, 0.98], [0, 0, 1.96]]) { if (y > 0.5 && rnd() < 0.25) continue; tin(); g.lathe([X + dx, y, Z + dz], [[0.42, 0], [0.52, 0.12], [0.55, 0.48], [0.52, 0.84], [0.42, 0.96]], CELL.komo, 12, 2); g.disc([X + dx, y + 0.96, Z + dz], 0.42, CELL.komo, 12); } }
+    else if (b.c === 'K') { for (const y of [0.12, 0.62, 1.12, 1.62, 2.12]) { tin(1, 0.2); g.box([X, y, Z], [2.1, 0.05, 2.1], CELL.cedar); for (const [dx, dz] of [[-0.55, -0.55], [0.55, -0.55], [-0.55, 0.55], [0.55, 0.55]]) if (rnd() < 0.8) { tin(1.1, 0.5); g.box([X + dx, y + 0.09, Z + dz], [0.86, 0.13, 0.86], CELL.grain); } } for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) g.box([X + dx * 1.04, 1.2, Z + dz * 1.04], [0.09, 2.4, 0.09], CELL.grain); }
+    else if (b.c === 'S') { tin(0.8, 0.2); const z0 = Z - 0.6; for (let k = 0; k < 4; k++) { const a = k % 2 ? 0.35 : -0.35, x0 = X - 0.84 + k * 0.56; g.box([x0, 0.85, z0 + (k % 2 ? 0.1 : -0.1)], [0.6, 1.7, 0.035], CELL.paper, a, [0, 0, 0.34, 1]); } for (let k = 0; k < 4; k++) { const q = 0.35 + rnd() * 0.5; g.tint = [q * 0.6, q * 0.62, q * 0.85]; g.box([X + 0.1, 0.10 + k * 0.19, Z + 0.55], [1.7, 0.18, 0.95 - k * 0.05], CELL.mat, (rnd() - 0.5) * 0.12); } g.tint = [1, 1, 1]; }
+    else if (b.c === 'O') { tin(0.9, 0.1); g.box([X, 2.8, Z], [0.62, 5.6, 0.62], CELL.grain, 0, [0, 0, 0.33, 1]); g.box([X, 0.12, Z], [0.95, 0.24, 0.95], CELL.rock); g.box([X, 1.6, Z], [0.70, 0.10, 0.70], CELL.rope, 0, [0, 0, 0.5, 0.12]); for (const [a, r] of [[0.8, 0.85], [2.3, 0.9], [3.9, 0.85], [5.4, 0.9]]) { tin(); const s = 0.36, x = X + Math.sin(a) * r, z = Z + Math.cos(a) * r; g.lathe([x, 0, z], [[s * 0.8, 0], [s, 0.10], [s * 1.04, 0.36], [s, 0.62], [s * 0.8, 0.70]], CELL.komo, 10, 2); g.disc([x, 0.70, z], s * 0.8, CELL.komo, 10); } }
+  }
+  for (const l of LAMPS) if (inn(l.tile % W, Math.floor(l.tile / W))) { const top = LOOK[zone(l.tile % W, Math.floor(l.tile / W))]?.[0] ?? 2.72, y = top > 5 ? 3.55 : 2.18; g.tint = [0.6, 0.6, 0.6]; g.box([l.x, (top + y + 0.2) / 2, l.z], [0.012, top - y - 0.2, 0.012], CELL.iron); g.box([l.x, y + 0.19, l.z], [0.26, 0.03, 0.26], CELL.grain); g.box([l.x, y - 0.19, l.z], [0.24, 0.03, 0.24], CELL.grain); const s = g.light, c = HUE[l.c], k = 1.5 * l.p; g.light = () => [c[0] * k * 2.2, c[1] * k * 2.2, c[2] * k * 2.2]; g.tint = [1, 1, 1]; g.box([l.x, y, l.z], [0.21, 0.35, 0.21], CELL.paper, 0, [0, 0, 0.34, 0.5]); g.light = s; }
+  for (const s of SHRINES) if (inn(s.tile % W, Math.floor(s.tile / W))) { const [a, b] = DIRS[s.dir], yaw = Math.atan2(-a, -b), P = (x, y, z) => [s.x + Math.cos(yaw) * x + Math.sin(yaw) * z, y, s.z - Math.sin(yaw) * x + Math.cos(yaw) * z]; g.tint = [1.35, 1.25, 1.1]; g.box(P(0, 1.0, 0), [0.95, 0.05, 0.36], CELL.grain, yaw); for (const x of [-0.4, 0.4]) g.box(P(x, 0.5, 0), [0.06, 1.0, 0.06], CELL.grain, yaw); g.box(P(0, 1.27, -0.06), [0.42, 0.42, 0.22], CELL.grain, yaw); g.box(P(0, 1.27, 0.056), [0.26, 0.32, 0.012], CELL.paper, yaw, [0, 0, 0.34, 0.5]); g.box(P(0, 1.51, -0.04), [0.66, 0.06, 0.38], CELL.boards, yaw); g.box(P(0, 1.57, -0.06), [0.50, 0.07, 0.24], CELL.boards, yaw); g.box(P(0, 1.68, 0.02), [1.02, 0.09, 0.09], CELL.rope, yaw, [0, 0, 1, 0.1]); g.tint = [2.2, 2.2, 2.1]; for (const x of [-0.3, 0, 0.3]) g.box(P(x, 1.56, 0.07), [0.07, 0.17, 0.006], CELL.paper, yaw, [0.05, 0.1, 0.2, 0.2]); g.tint = [1, 1, 1]; }
+  if (inn(20, 16)) { const F = 0.95; g.tint = [0.9, 0.86, 0.82]; for (const [x, z] of [[-F, -F], [F, -F], [-F, F], [F, F]]) g.box([x, 1.75, z], [0.16, 3.5, 0.16], CELL.grain, 0, [0, 0, 0.1, 1]); for (const z of [-F, F]) g.box([0, 3.45, z], [2.5, 0.2, 0.18], CELL.grain); for (const x of [-F, F]) g.box([x, 3.25, 0], [0.16, 0.18, 2.3], CELL.grain); g.box([0, 3.62, 0], [0.2, 0.2, 2.4], CELL.grain); }
+  if (inn(20, 13)) { const z = BOARD.z; g.tint = [1.1, 1.0, 0.9]; g.box([0, 1.55, z - 0.05], [3.6, 1.35, 0.06], CELL.grain); g.box([0, 2.28, z], [3.9, 0.12, 0.20], CELL.grain); for (const x of [-1.85, 1.85]) g.box([x, 1.2, z], [0.12, 2.4, 0.14], CELL.grain); for (const y of [1.95, 1.38]) g.box([0, y, z - 0.005], [3.5, 0.05, 0.05], CELL.grain); g.box([0, 2.42, z + 0.02], [4.1, 0.11, 0.11], CELL.rope, 0, [0, 0, 1, 0.1]); g.tint = [1, 1, 1]; }
+  for (const i of CELLS) { const x = i % W, y = Math.floor(i / W); if (!inn(x, y) || zone(x, y) !== '.' || at(x, y) !== '.') continue; const ns = free(x, y - 1) || free(x, y + 1), k = (x * 7 + y * 13) % 5; if (k > 1) continue; g.tint = [0.75, 0.72, 0.7]; if (ns && !free(x - 1, y) && !free(x + 1, y)) { g.box([wx(x), 2.6, wz(y)], [T, 0.2, 0.2], CELL.grain); for (const s of [-1, 1]) g.box([wx(x) + s * (T / 2 - 0.05), 1.3, wz(y)], [0.12, 2.6, 0.2], CELL.grain, 0, [0, 0, 0.1, 1]); } else if (!ns) { g.box([wx(x), 2.6, wz(y)], [0.2, 0.2, T], CELL.grain); for (const s of [-1, 1]) g.box([wx(x), 1.3, wz(y) + s * (T / 2 - 0.05)], [0.2, 2.6, 0.12], CELL.grain, 0, [0, 0, 0.1, 1]); } }
+}
+/** マスごとの明かり(人や化け物の体、並べた物に使う)。 */
+const memo = new Map();
+export function ambientAt(x, z) { const i = tileOf(x, z); let g = memo.get(i); if (!g) { g = glowAt(wx(i % W), 1.2, wz(Math.floor(i / W))); memo.set(i, g); } return g; }
+export { BARRELS, BELL };
