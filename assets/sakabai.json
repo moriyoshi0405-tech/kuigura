@@ -1,0 +1,1 @@
+{"scale": 1.25, "speed": {"walk": 1.125, "run": 4.05}, "clips": {"idle": 5.0, "walk": 0.8, "run": 0.4, "search": 4.4, "attack": 0.95, "stun": 1.6, "call": 1.6, "grab": 1.5}, "head": [0.0, 0.175, 0.638], "size": [1.44, 1.387, 0.704]}
