@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#08070a"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>喰い蔵</title><meta name="description" content="名を喰う化け物がすむ、山奥の酒蔵。仲間と声をかけ合って逃げる、1〜8人のホラー鬼ごっこ。">
+<meta property="og:title" content="喰い蔵"><meta property="og:description" content="名を喰う化け物がすむ酒蔵から、仲間と逃げ出せ。1〜8人。化け物の役もできます。">
+<link rel="icon" href="./favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="./src/ui/style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/"}}</script>
+</head>
+<body class="title">
+<canvas id="view"></canvas>
+<div id="veil"></div><div id="danger"></div><div id="black"></div>
+
+<section id="title">
+  <div class="name"><h1>喰い蔵</h1><p>くいぐら</p></div>
+  <div class="gate">
+    <p class="lead">名を喰う化け物がすむ、山奥の酒蔵。<br>仲間の名札を集め、鐘を鳴らして逃げ出せ。</p>
+    <p id="load" role="status">蔵を開けています…</p>
+    <div id="enter" hidden>
+      <label for="who">名前</label><input id="who" maxlength="12" autocomplete="off" placeholder="名のない人">
+      <div id="colors" role="group" aria-label="前掛けの色"></div>
+      <button id="go-code" class="fuda main" type="button" hidden></button>
+      <button id="make" class="fuda main" type="button">部屋を作って友だちと遊ぶ</button>
+      <button id="solo" class="fuda" type="button">ひとりで遊ぶ</button>
+      <form id="by-code"><input id="code" maxlength="12" autocomplete="off" autocapitalize="characters" placeholder="部屋コード" aria-label="部屋コード（6文字）"><button class="fuda" type="submit">入る</button></form>
+      <p id="warn">急に大きな音が鳴り、怖い姿が目の前に出ます。音量と驚かしの音は<button class="link" data-open="setting" type="button">設定</button>で変えられます。</p>
+    </div>
+    <p id="note" role="status"></p>
+  </div>
+</section>
+
+<section id="lobby" hidden>
+  <div class="roles"><h2>役をえらぶ</h2><div id="roles" role="radiogroup" aria-label="役"></div><div id="role-text"></div></div>
+  <div class="party">
+    <div id="room-box"><span>部屋コード</span><b id="room"></b><button id="invite" class="fuda small" type="button">招待リンクを送る</button></div>
+    <ul id="members"></ul>
+    <div class="rules"><label for="lv">化け物の強さ</label><select id="lv"><option value="0">やさしい</option><option value="1">ふつう</option><option value="2">こわい</option></select><label for="mates">コンピューターの仲間</label><select id="mates"></select></div>
+    <div class="acts"><button id="start" class="fuda main" type="button">蔵に入る</button><button id="leave" class="fuda" type="button">出る</button></div>
+    <p id="lobby-note" role="status"></p>
+  </div>
+</section>
+
+<div id="hud" hidden>
+  <div id="goal"><div id="tags" aria-hidden="true"></div><p id="goal-text" aria-live="polite"></p></div>
+  <div id="clock"></div><ul id="mates-list"></ul>
+  <div id="spots"></div>
+  <div id="aim"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="26"/><circle id="ring" cx="32" cy="32" r="26"/></svg></div>
+  <p id="act-text"></p><div id="stam"><i></i></div><div id="carry"></div>
+  <div id="big" role="status"></div><div id="sub" role="status"></div><div id="log"></div>
+  <div id="card"></div>
+</div>
+<div id="pad" hidden><div id="stick"><i></i></div><div id="buttons"></div></div>
+<div id="top" hidden><button id="b-map" class="ico" type="button" aria-label="絵図">絵図</button><button id="b-say" class="ico" type="button" aria-label="ひとこと">声</button><button id="b-menu" class="ico" type="button" aria-label="設定とメニュー">設定</button></div>
+<div id="say" hidden></div>
+<div id="seats" hidden></div>
+<canvas id="map" hidden></canvas>
+
+<section id="setting" class="sheet" hidden aria-label="設定">
+  <h2>設定</h2>
+  <label for="vol">音の大きさ</label><input id="vol" type="range" min="0" max="100">
+  <label class="check"><input id="soft" type="checkbox"> 驚かしの音を小さくする</label>
+  <label for="lum">明るさ</label><input id="lum" type="range" min="70" max="260"><p id="lum-test"><i></i><i></i><i></i><i></i><i></i> 左から2つめが、かすかに見えるくらいが目安です。</p>
+  <label for="sens">見回す速さ</label><input id="sens" type="range" min="40" max="220">
+  <label class="check"><input id="still" type="checkbox"> 画面のゆれを止める</label>
+  <div class="acts"><button id="close-setting" class="fuda main" type="button">閉じる</button><button id="quit" class="fuda" type="button" hidden>蔵から出る</button></div>
+</section>
+<section id="end" class="sheet" hidden aria-label="結果"><h2></h2><p class="lead"></p><ul></ul><div class="acts"><button id="again" class="fuda main" type="button">もう一度</button><button id="back" class="fuda" type="button">役を変える</button></div></section>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
